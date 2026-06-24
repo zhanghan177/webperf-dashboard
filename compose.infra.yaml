@@ -31,6 +31,11 @@ services:
     volumes:
       - redpanda-data:/var/lib/redpanda/data
     networks: [platform]
+    # Native Prometheus metrics — discovered via the same label convention as apps.
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "9644"
+      prometheus.path: "/public_metrics"
     healthcheck:
       test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
       interval: 5s
@@ -84,6 +89,32 @@ services:
       - 'for f in /migrations/*.sql; do echo "applying $$f"; psql -v ON_ERROR_STOP=1 -f "$$f" || exit 1; done; echo "migrations done"'
     networks: [platform]
     restart: "no"
+
+  # ---------- Exporters for off-the-shelf components ----------
+  # Per-container CPU/mem/network metrics.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "8080"
+    networks: [platform]
+
+  # Postgres internals (connections, throughput, cache hit ratio, sizes).
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+    depends_on: [postgres]
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "9187"
+    networks: [platform]
 
   # ---------- Observability ----------
   prometheus:

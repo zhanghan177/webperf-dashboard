@@ -200,3 +200,21 @@ replaced by Makefile sequencing + the apps' retry-connect startup.
 **Trade-off:** cross-stack ordering is no longer enforced by Compose; relies on the
 Makefile + resilient app startup. Acceptable and arguably more realistic.
 **Confidence:** 4
+
+## D13 — Off-the-shelf dashboards for infra components
+**Decision:** Add component-level dashboards via the same label-based scrape:
+- **Redpanda** — native metrics at `:9644/public_metrics` (labels, no exporter);
+  dashboard generated offline + version-matched via `rpk generate
+  grafana-dashboard --dashboard legacy`.
+- **Postgres** — `postgres_exporter` sidecar; community dashboard (grafana.com
+  ID 9628), datasource placeholder repinned to our `prometheus` uid.
+- **Containers** — `cadvisor`; community dashboard (ID 14282), same repin.
+All dropped into `observability/grafana/dashboards/` and auto-loaded by the
+existing provisioning provider. Our app dashboard ("Platform Overview") stays the
+purpose-built one.
+**Why:** broad, credible observability with little effort — reuse maintained
+dashboards for commodity components, hand-build only the app/business view.
+**Note:** community JSON carries a `DS_PROMETHEUS` input placeholder; provisioning
+needs it replaced with the real datasource uid (one-line fixup) — documented so a
+future dashboard add follows the same recipe.
+**Confidence:** 4
