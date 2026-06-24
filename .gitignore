@@ -13,3 +13,7 @@ services/worker/worker
 # OS / editor
 .DS_Store
 *.swp
+
+# Assignment brief — not for the public repo
+Platform Engineer - Assignment.pdf
+*.pdf
