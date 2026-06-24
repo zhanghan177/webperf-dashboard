@@ -163,3 +163,22 @@ the Kafka durability payoff + lag observability, and is more visually compelling
 **Why:** Demonstrates queue durability, lag observability, and self-healing in one
 arc — validates the D4 (Kafka) bet.
 **Confidence:** 4
+
+## D11 — Worker horizontal scaling + fast failover
+**Decision:** The worker scales as Kafka consumer-group replicas. Topic `events`
+has **6 partitions** (divisible by 1/2/3 for clean splits); the API keys records by
+**`session_id`** (high cardinality) so load spreads evenly across partitions/
+replicas. Scale via `make scale-worker N=<n>` (`docker compose --scale`, the
+imperative analog of `kubectl scale`); `deploy.replicas` is the declarative analog.
+Failover is tuned for seconds, not the ~45s default: `KAFKA_SESSION_TIMEOUT=10s`,
+`KAFKA_HEARTBEAT_INTERVAL=3s`, `KAFKA_REBALANCE_TIMEOUT=20s`, plus the
+**cooperative-sticky** balancer so survivors keep consuming during rebalance.
+**Verified:** 2 replicas → 3/3 partition split, ~50/50 load. Kill one →
+reassigned to survivor in **~12s**, rate doubles, lag drains to 0 (no loss).
+**Rejected:** key = `site_id` (original, for per-site locality) — only 2 sites →
+all load on one partition/worker; locality isn't needed since the worker recomputes
+aggregates from the DB idempotently (order-independent). Default ~45s session
+timeout — too slow for a live failover/scale-down.
+**Why:** demonstrates real horizontal scaling + self-healing, the payoff of the
+Kafka choice (D4).
+**Confidence:** 4

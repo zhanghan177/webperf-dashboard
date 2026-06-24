@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 )
 
 // Config holds all runtime configuration, sourced strictly from environment
@@ -15,6 +16,14 @@ type Config struct {
 	LogLevel     slog.Level
 	Topic        string
 	Group        string
+
+	// Consumer-group failover tuning. Short session timeout + frequent heartbeats
+	// so the coordinator detects a dead worker and reassigns its partitions to
+	// survivors within seconds (not the ~45s Kafka default). Must stay within the
+	// broker's group.min/max.session.timeout.ms bounds.
+	SessionTimeout    time.Duration
+	HeartbeatInterval time.Duration
+	RebalanceTimeout  time.Duration
 
 	// Tracing (OpenTelemetry) — additive observability only. Disabling it via
 	// OTEL_TRACES_ENABLED=false (or an unreachable collector) never affects
@@ -42,11 +51,22 @@ func loadConfig() Config {
 		Topic:        defaultTopic,
 		Group:        defaultGroup,
 
+		SessionTimeout:    parseDuration(getenv("KAFKA_SESSION_TIMEOUT", "10s"), 10*time.Second),
+		HeartbeatInterval: parseDuration(getenv("KAFKA_HEARTBEAT_INTERVAL", "3s"), 3*time.Second),
+		RebalanceTimeout:  parseDuration(getenv("KAFKA_REBALANCE_TIMEOUT", "20s"), 20*time.Second),
+
 		TracesEnabled:   parseBool(getenv("OTEL_TRACES_ENABLED", "true")),
 		OTLPEndpoint:    getenv("OTEL_EXPORTER_OTLP_ENDPOINT", defaultOTLPEndpoint),
 		OTELServiceName: getenv("OTEL_SERVICE_NAME", defaultServiceName),
 	}
 	return cfg
+}
+
+func parseDuration(s string, fallback time.Duration) time.Duration {
+	if d, err := time.ParseDuration(strings.TrimSpace(s)); err == nil && d > 0 {
+		return d
+	}
+	return fallback
 }
 
 func parseBool(s string) bool {

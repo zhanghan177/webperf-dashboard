@@ -4,7 +4,9 @@ Every service codes against this file. Build agents must not change it unilatera
 
 ## Messaging — Kafka API (Redpanda locally)
 
-- Topic: `events` (single topic, key = `site_id` for partition locality)
+- Topic: `events` (single topic, 6 partitions; key = `session_id` for high-
+  cardinality even spread across partitions/worker replicas — per-site ordering is
+  not needed because the worker recomputes aggregates from the DB idempotently)
 - Producer: **API** (`POST /events`)
 - Consumer group: `aggregators` (the **worker**)
 - Event value = JSON, UTF-8:

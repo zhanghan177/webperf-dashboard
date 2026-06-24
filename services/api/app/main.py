@@ -74,7 +74,10 @@ async def metrics_middleware(request: Request, call_next):
 async def post_events(event: Event, request: Request):
     producer: KafkaProducer = request.app.state.producer
     try:
-        await producer.produce(key=event.site_id, value=event.model_dump())
+        # Key by session_id (high cardinality) so events spread evenly across
+        # partitions -> worker replicas share load. Per-site ordering isn't needed:
+        # the worker recomputes aggregates from the DB (order-independent, idempotent).
+        await producer.produce(key=event.session_id, value=event.model_dump())
         events_produced_total.inc()
     except RuntimeError:
         # Producer not ready yet (broker unreachable).

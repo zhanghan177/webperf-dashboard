@@ -63,6 +63,11 @@ restart: ## Restart one service. Usage: make restart SERVICE=worker
 	@test -n "$(SERVICE)" || { echo "usage: make restart SERVICE=<name>"; exit 1; }
 	$(COMPOSE) restart $(SERVICE)
 
+scale-worker: ## Scale worker replicas (same consumer group). Usage: make scale-worker N=2
+	@test -n "$(N)" || { echo "usage: make scale-worker N=<count>"; exit 1; }
+	$(COMPOSE) up -d --no-deps --no-recreate --scale worker=$(N) worker
+	@echo ">> worker scaled to $(N). Partitions rebalance across replicas; watch Grafana 'Active workers' + per-worker rate."
+
 traffic: ## Start the demo traffic generator (streams events to the API)
 	$(COMPOSE) --profile demo up -d --build traffic-generator
 	@echo ">> traffic-generator running. Stop with: make traffic-stop"

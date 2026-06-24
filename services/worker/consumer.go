@@ -68,6 +68,14 @@ func newConsumer(cfg Config, store *Store, metrics *Metrics, log *slog.Logger) (
 		// Manual commits: we commit only after the DB write succeeds.
 		kgo.DisableAutoCommit(),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()),
+		// Fast failover: detect a dead worker within ~SessionTimeout and reassign
+		// its partitions to survivors, instead of the ~45s Kafka default.
+		kgo.SessionTimeout(cfg.SessionTimeout),
+		kgo.HeartbeatInterval(cfg.HeartbeatInterval),
+		kgo.RebalanceTimeout(cfg.RebalanceTimeout),
+		// Cooperative-sticky: on rebalance, only the departed worker's partitions
+		// move; survivors keep consuming theirs (no stop-the-world).
+		kgo.Balancers(kgo.CooperativeStickyBalancer()),
 	}
 	client, err := kgo.NewClient(opts...)
 	if err != nil {

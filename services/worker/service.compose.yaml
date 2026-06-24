@@ -10,6 +10,10 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       LOG_LEVEL: ${LOG_LEVEL}
       PORT: "9100"
+      # Fast consumer-group failover (dead worker -> partitions reassigned in ~secs)
+      KAFKA_SESSION_TIMEOUT: "10s"
+      KAFKA_HEARTBEAT_INTERVAL: "3s"
+      KAFKA_REBALANCE_TIMEOUT: "20s"
       OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
       OTEL_SERVICE_NAME: worker
     labels:

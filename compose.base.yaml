@@ -42,7 +42,7 @@ services:
     depends_on:
       redpanda:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c", "rpk topic create events -p 3 -r 1 --brokers redpanda:9092 || true"]
+    entrypoint: ["/bin/sh", "-c", "rpk topic create events -p 6 -r 1 --brokers redpanda:9092 || true"]
     networks: [platform]
     restart: "no"
 
