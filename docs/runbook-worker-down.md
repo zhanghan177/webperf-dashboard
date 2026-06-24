@@ -19,16 +19,32 @@ the worker reads from its last committed offset and replays the backlog. Nothing
 is dropped because offsets are committed only after a successful DB write
 (at-least-once), and aggregates are recomputed idempotently from the event table.
 
-## Confirm
+## First: check Grafana (start here)
+
+Open **Grafana → Dashboards → Platform Overview** (http://localhost:3000). Read
+these panels, in order:
+
+1. **Consumer group lag** (top row) — the primary signal. Is the line climbing? A
+   steadily rising lag means events are arriving but not being processed. Note
+   *which* partitions are lagging.
+2. **Active workers** (stat) — how many replicas are alive? `0` = total stall;
+   fewer than expected = a replica died and the rest are absorbing its partitions.
+3. **Process rate PER WORKER** — is a worker flat at `0` while others carry load?
+   That pinpoints the dead/stuck replica. After recovery, the survivors' lines
+   should rise (catching up) then settle, and lag should fall back toward 0.
+4. **Ingest rate** — if ingest is still healthy while process rate dropped, the
+   API is fine and the problem is isolated to the worker tier.
+
+Cross-check the logs from the same screen: **Explore → Loki**, `{service="worker"}`
+— look for panics, DB-connect errors, or a crash loop.
+
+## Then confirm at the source (CLI)
 
 ```bash
-make ps                                   # is worker Up?
+make ps                                   # is worker Up? how many replicas?
 make logs SERVICE=worker                  # crash loop? DB/broker errors?
-```
-Check lag at the source:
-```bash
 docker exec webperf-platform-redpanda-1 \
-  rpk group describe aggregators --brokers redpanda:9092
+  rpk group describe aggregators --brokers redpanda:9092   # LAG + members per partition
 ```
 LAG per partition > 0 and rising, with few/no members, confirms it.
 

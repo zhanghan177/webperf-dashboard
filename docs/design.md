@@ -66,8 +66,8 @@ live data. Not a product service.)
 
 | Component | Chosen | Rejected alternative | Why |
 |---|---|---|---|
-| Runtime / orchestration | Docker Compose + a convention layer (per-service `service.compose.yaml` fragments merged by a Makefile glob; label-based discovery) | local Kubernetes (k3d/kind) | k8s for a 5-person laptop shop is the over-engineering trap; Compose gives one-command up, is universally understood, and the convention layer still delivers add-a-service-in-minutes. |
-| Messaging | Kafka API, **Redpanda** as the local broker | Redis Streams | Kafka gives durable replay + consumer-group scaling (the worker-failover story); Redpanda is a single binary so it keeps the laptop footprint small. Redis Streams would have forced hand-rolled percentiles/scaling semantics. |
+| Runtime / orchestration | Docker Compose + a convention layer (per-service `service.compose.yaml` fragments merged by a Makefile glob; label-based discovery) | Kubernetes (the production target) | Compose is the fastest path to a working MVP on a single laptop or one powerful host, and is robust when there's only one node — no scheduler complexity to fight. Crucially, containerizing everything now keeps the migration to **Kubernetes streamlined** for when we scale to multiple nodes in production; k8s is the target there, just not for a single-host MVP. |
+| Messaging | Kafka API, **Redpanda** as the local broker | Redis Streams | Kafka is **disk-backed**: in a production incident we can **replay the event log** to rebuild aggregate state, and attach **additional independent consumers** (e.g. archival/cold storage of raw events) without touching producers. Consumer-group rebalancing also drives the worker scaling/failover story. Redpanda keeps the local footprint to a single binary. Redis Streams would mean weaker durability and hand-rolled scaling. |
 | Storage | Postgres | Redis as the store | The worker's job *is* relational analytics — p75 via `percentile_cont`, trend via `date_trunc` are free in SQL; Redis would mean hand-building percentiles and time buckets. Portable to any managed SQL later. |
 | Metrics | Prometheus, **pull/scrape** via Docker SD + labels | push (Pushgateway / OTel metrics) | Scrape keeps apps zero-config and makes new services auto-discovered by label — no per-service wiring, and the app is unaffected if Prometheus is down. (Pushgateway noted as the escape hatch for future short-lived/batch jobs.) |
 | Logs | promtail → Loki (agent tails stdout) | Docker Loki logging driver | The agent + Docker SD picks up every container automatically with no per-service config; the logging-driver approach needs a plugin and per-container setup. |
@@ -77,31 +77,48 @@ live data. Not a product service.)
 
 ## The decision I'm least confident about
 
-**Kafka (even via Redpanda) as the messaging layer for a 5-person startup.** It is
-arguably more than the day-one workload needs: a single Postgres `SKIP LOCKED`
-queue, or NATS, would carry this volume with less to operate. I chose Kafka because
-(a) it gave the cleanest story for the two things I wanted to *demonstrate* —
-horizontal consumer-group scaling and durable replay on worker failure — and (b)
-Redpanda removes most of the operational weight locally. But if I were optimizing
-purely for "least to run on day one," I might start with Postgres-as-queue and
-adopt Kafka only when throughput or multi-consumer fan-out demanded it. I'm
-confident in the *direction* (a real log with replay), less so that the team needs
-it this early.
+**Docker Compose for deploy management and rollback.** The convention layer +
+`make deploy/rollback` with image tags is the right *weight* for a single-host MVP,
+but it is not what I'd run a production platform on. For production-grade CI/CD I'd
+adopt **Helm charts on Kubernetes** — declarative releases, real rollout strategies
+(rolling/canary), `helm rollback` to a known revision, health-gated deploys, and
+horizontal autoscaling — wired to a pipeline. That's the go-to for a production
+platform; the Compose-based deploy flow here is a deliberate MVP stand-in I'd
+expect to replace, which is why it's my least-confident piece.
 
-A close second: discovery via the Compose `-f` glob + Prometheus `docker_sd` over
-the Docker socket. It's elegant and makes the add-a-service story real, but it's
-slightly unconventional and ties discovery to the Docker socket (which is also why
-Prometheus runs as root locally).
+For contrast, **Kafka/Redpanda is one of my *most* confident decisions** — the
+disk-backed log, replay-on-incident, and add-a-consumer-without-touching-producers
+properties are exactly what a monitoring pipeline wants, and they pay off directly
+in the scaling/failover demo.
+
+(A minor watch-item: discovery via the Compose `-f` glob + Prometheus `docker_sd`
+over the Docker socket is elegant and makes the add-a-service story real, but it
+ties discovery to the Docker socket — which is why Prometheus runs as root locally.
+This also goes away under the k8s/Helm target, which has native service discovery.)
 
 ## What I deliberately did not build — and the trigger to build it
+
+**Top two priorities** (the first things I'd build going to production):
+
+1. **Helm charts on Kubernetes for orchestration + CI/CD.** The production-grade
+   replacement for the Compose deploy/rollback flow: declarative releases, rolling/
+   canary rollouts, `helm rollback`, health-gated deploys, autoscaling, native
+   service discovery. **Trigger:** the move off a single host to a multi-node
+   production environment (which is also when Compose stops being enough).
+2. **Alerting (Alertmanager + Prometheus rules).** All the metrics exist and are
+   dashboarded; what's missing is *paging*. First rules I'd add: `consumer_group_lag`
+   over threshold (the worker-down runbook trigger), a service `up == 0`, and p75
+   LCP regression. **Trigger:** an on-call rotation / first SLOs — so incidents page
+   instead of being noticed on a dashboard.
+
+Everything else, with its trigger:
 
 | Not built | Trigger to build it |
 |---|---|
 | Staging environment | A second engineer deploying concurrently, or the first paying customer who can't tolerate a bad prod deploy. |
-| CI/CD pipeline (tests + deploy on push) | A shared remote environment, or deploys becoming frequent enough that `make deploy` by hand is a bottleneck. |
+| CI/CD pipeline (tests + deploy on push) | A shared remote environment, or deploys becoming frequent enough that `make deploy` by hand is a bottleneck. (Folds into the Helm/k8s priority above.) |
 | Secrets manager (currently a local `.env`) | The first non-laptop deploy — anything leaving a developer's machine. |
 | AuthN/AuthZ on the dashboard + API | Real customers / multi-tenant data; today everything is open for local use. |
-| Alerting (Alertmanager / Grafana alerts) | An on-call rotation exists and SLOs are defined — metrics are collected now, just not alerted on. |
 | Backups / DR for Postgres | Aggregates become business-critical rather than reconstructable from the event stream. |
 | True rolling-window aggregates + data retention/partitioning | Event volume grows enough that all-time recompute-per-event or unbounded tables hurt (the window is a documented knob today). |
 | Container resource metrics (cAdvisor) | Running on Linux hosts (cAdvisor can't read container identity on Docker Desktop for Mac), or capacity planning becomes a concern. |
