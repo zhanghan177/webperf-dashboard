@@ -15,11 +15,9 @@ services:
     labels:
       prometheus.scrape: "true"
       prometheus.port: "8000"
-    depends_on:
-      redpanda:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+    # redpanda/postgres/migrate live in the platform stack (cross-project, so no
+    # depends_on). The API lazy-connects + retries, and `make up` brings the
+    # platform up (incl. migrate) before the apps.
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/healthz').status==200 else 1)\""]
       interval: 10s

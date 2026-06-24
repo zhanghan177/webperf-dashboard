@@ -1,0 +1,10 @@
+# Application stack (project: webperf-apps). The actual product services.
+# Each service is defined in its own services/<name>/service.compose.yaml fragment,
+# merged in by the Makefile glob. Joins the platform's shared network so it can
+# reach redpanda / postgres / otel-collector, and so Prometheus can scrape it.
+name: webperf-apps
+
+networks:
+  platform:
+    external: true
+    name: webperf_net

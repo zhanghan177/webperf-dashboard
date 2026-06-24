@@ -1,10 +1,11 @@
-# Platform infrastructure. App services live in services/*/service.compose.yaml and
-# are merged in by the Makefile (glob), so adding a service never edits this file.
-name: webperf
+# Platform infrastructure + observability stack (project: webperf-platform).
+# Apps live in a separate stack (compose.apps.yaml) and join the shared network.
+name: webperf-platform
 
 networks:
   platform:
-    driver: bridge
+    external: true
+    name: webperf_net
 
 volumes:
   pgdata:
@@ -36,7 +37,7 @@ services:
       timeout: 5s
       retries: 20
 
-  # One-shot: create the events topic (3 partitions for the consumer-lag demo).
+  # One-shot: create the events topic (6 partitions for the consumer-scaling demo).
   redpanda-init:
     image: redpandadata/redpanda:v24.2.7
     depends_on:

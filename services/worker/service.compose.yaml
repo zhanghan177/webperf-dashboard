@@ -19,10 +19,8 @@ services:
     labels:
       prometheus.scrape: "true"
       prometheus.port: "9100"
-    depends_on:
-      redpanda:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+    # redpanda/postgres/migrate live in the platform stack (cross-project, so no
+    # depends_on). The worker retries its broker + DB connections until ready, and
+    # `make up` brings the platform up (incl. migrate) before the apps.
     restart: unless-stopped
     networks: [platform]

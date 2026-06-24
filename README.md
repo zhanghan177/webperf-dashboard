@@ -35,11 +35,16 @@ Then open:
 - **frontend** — static dashboard (top pages, p75 LCP trend, experiments). *(nginx)*
 - **traffic-generator** — demo-only container that replays SDK payloads. *(Python)*
 
-**Platform** (`compose.base.yaml` + `Makefile` + `observability/`):
+**Platform** (`compose.infra.yaml` + `Makefile` + `observability/`):
 - **Redpanda** (Kafka API) for messaging, **Postgres** for storage
 - **Prometheus** (metrics, scrape), **Loki + promtail** (logs), **Tempo + OTel
   Collector** (traces), **Grafana** (single pane)
 - One-command lifecycle, per-service deploy/rollback, label-based auto-discovery
+
+The system runs as **two Compose stacks on a shared network** (`webperf_net`):
+`webperf-platform` (infra + observability, long-lived) and `webperf-apps` (the
+product services, `compose.apps.yaml` + the fragments). `make up` brings the
+platform up first, then deploys the apps onto it.
 
 ## Architecture
 

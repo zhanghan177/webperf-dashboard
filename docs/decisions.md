@@ -182,3 +182,21 @@ timeout — too slow for a live failover/scale-down.
 **Why:** demonstrates real horizontal scaling + self-healing, the payoff of the
 Kafka choice (D4).
 **Confidence:** 4
+
+## D12 — Two stacks (platform vs apps) on a shared network
+**Decision:** Split the single Compose project into two: `webperf-platform`
+(`compose.infra.yaml` — redpanda, postgres, migrate, prometheus, loki, promtail,
+tempo, otel-collector, grafana) and `webperf-apps` (`compose.apps.yaml` + the
+service fragments — api, worker, frontend, traffic-generator). They share an
+external Docker network (`webperf_net`). `make up` brings the platform up, waits
+on `migrate`/`redpanda-init` via `docker compose wait`, then deploys the apps.
+**Rejected:** one combined project (original) — mixed infra and app lifecycles in a
+single stack; cluttered ops view; you couldn't restart/redeploy the app tier
+without touching infra.
+**Why:** clean separation of lifecycles (platform is long-lived; apps deploy onto
+it), clearer ops surface, and it models how this maps to real infra later (managed
+Kafka/Postgres + a separately deployed app tier). Cross-stack `depends_on` is
+replaced by Makefile sequencing + the apps' retry-connect startup.
+**Trade-off:** cross-stack ordering is no longer enforced by Compose; relies on the
+Makefile + resilient app startup. Acceptable and arguably more realistic.
+**Confidence:** 4
