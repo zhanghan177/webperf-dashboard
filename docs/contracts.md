@@ -127,8 +127,10 @@ not a Kafka shortcut). Config via env:
 - `API_URL` (e.g. `http://api:8000`)
 - `RATE_PER_SEC` (default 10) — events/sec across all sites
 - `DURATION_SEC` (default 0 = run forever)
-- `SEED_CONFIG` (default true) — POST/seed `site_config` rows once on startup so
-  `GET /config` and the dashboard have sites to show
+
+(Sample `site_config` rows for `acme`/`globex` are seeded by the **platform** DB
+migration step, not the generator — so `GET /config` and the dashboard work right
+after `make up`, before any traffic. The generator only streams events over HTTP.)
 
 Replay logic: load `services/traffic-generator/payloads.json` (a fixed set of
 realistic events across a few sites/pages), then on each tick pick one, **replace

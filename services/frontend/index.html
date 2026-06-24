@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Web Performance Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1>Web Performance Dashboard</h1>
+    <div class="controls">
+      <label for="site-select">Site</label>
+      <select id="site-select">
+        <option value="acme">acme</option>
+        <option value="globex">globex</option>
+      </select>
+    </div>
+  </header>
+
+  <main>
+    <section id="config-section" class="card">
+      <h2>Site Configuration</h2>
+      <div id="config-body" class="muted">Loading…</div>
+    </section>
+
+    <section id="pages-section" class="card">
+      <h2>Top Pages by Event Volume</h2>
+      <div id="pages-body">
+        <div class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="trend-section" class="card">
+      <h2>p75 LCP Trend</h2>
+      <div class="trend-controls">
+        <label for="page-select">Page</label>
+        <select id="page-select" disabled>
+          <option value="">Select a page…</option>
+        </select>
+      </div>
+      <div id="trend-status" class="muted">Select a page to view its LCP trend.</div>
+      <div class="chart-wrap">
+        <canvas id="trend-chart"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

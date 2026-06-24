@@ -82,12 +82,50 @@ one. The recording adds a genuinely new trivial service live to prove the
 convention.
 **Confidence:** 5
 
----
+## D7 — Platform model: Compose + fragment auto-discovery + label-based observability SD
+**Decision:** Root `compose.base.yaml` runs shared infra (Redpanda, Postgres,
+Prometheus, Loki, promtail, Grafana). Each service ships its own
+`service.compose.yaml` fragment in `services/<name>/`. `make` globs
+`services/*/service.compose.yaml` and passes them all via `-f`. Prometheus uses
+`docker_sd_configs` + container labels (`prometheus.scrape`, `prometheus.port`);
+promtail uses Docker SD. New service = drop folder + Dockerfile + fragment +
+labels → metrics/logs/dashboards auto-wire, **zero edits to platform files**.
+**Rejected:** Single central `docker-compose.yml` with one block per service —
+adding a service means editing the central file = a "platform change," violating
+the <15min/no-platform-changes rule. Static Prometheus scrape config — would need
+editing on every new service.
+**Why:** This is the convention that makes the <15min rule literally true and
+extends it to observability. The whole "platform" claim rests here.
+**Confidence:** 3  *(strong candidate for "least confident" — Compose `-f` glob +
+docker_sd is slightly unconventional; trade-off vs k8s-style discovery.)*
 
-## Open / pending
-- Deploy + rollback mechanism (how engineers ship without SSH)
-- 4th-service extensibility convention (the documented <15min path)
-- Health checks / what auto-restarts vs surfaces
-- Secrets/config management (minimal scope TBD)
-- Staging vs prod — build or deliberately skip
-- Which failure to demo + its runbook
+## D8 — Deploy & rollback: make + git-sha image tags
+**Decision:** `make up` (whole system, `--wait` for healthy). `make deploy
+SERVICE=x` builds an image tagged with git sha, recreates just that service, waits
+healthy; previous tag retained. `make rollback SERVICE=x` recreates from previous
+tag. `restart: unless-stopped` + healthchecks auto-restart crashed/unhealthy
+containers. Observability via Grafana + `make logs`/`make ps` — no `tail -f`.
+**Rejected:** Git-pull-on-VPS style / no rollback (the status quo we're replacing).
+Full CD pipeline — over-built for laptop/5-person.
+**Why:** Directly answers "stop SSHing into prod" with safe, repeatable, reversible
+deploys at the right weight.
+**Confidence:** 4
+
+## D9 — Deliberately minimal (with upgrade triggers)
+**Decision:** Secrets = local `.env` (DSNs/passwords). Staging = none (single env).
+CI = none (`make` is the workflow). Each documented in design.md "what we didn't
+build."
+**Triggers:** secrets manager → first non-laptop deploy; staging → 2+ engineers
+deploying concurrently / first paying customer; CI → shared remote environment.
+**Why:** Avoids over-engineering; names the signal that would justify each later.
+**Confidence:** 5
+
+## D10 — Demo failure: kill worker → Kafka replay
+**Decision:** Stop the worker → consumer lag climbs in Grafana, dashboard goes
+stale → restart worker → resumes from committed offset, replays backlog, catches
+up. Runbook covers "worker down / consumer lag growing."
+**Rejected:** Bad-deploy → rollback — strong but the worker-kill better showcases
+the Kafka durability payoff + lag observability, and is more visually compelling.
+**Why:** Demonstrates queue durability, lag observability, and self-healing in one
+arc — validates the D4 (Kafka) bet.
+**Confidence:** 4

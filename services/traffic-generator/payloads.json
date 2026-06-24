@@ -1,0 +1,14 @@
+[
+  { "site_id": "acme",   "page_url": "/",              "lcp_ms": 1800, "session_id": "seed-acme-1" },
+  { "site_id": "acme",   "page_url": "/pricing",       "lcp_ms": 2600, "session_id": "seed-acme-2" },
+  { "site_id": "acme",   "page_url": "/features",      "lcp_ms": 2200, "session_id": "seed-acme-3" },
+  { "site_id": "acme",   "page_url": "/blog/post-1",   "lcp_ms": 3400, "session_id": "seed-acme-4" },
+  { "site_id": "acme",   "page_url": "/blog/post-2",   "lcp_ms": 3000, "session_id": "seed-acme-5" },
+  { "site_id": "acme",   "page_url": "/signup",        "lcp_ms": 2900, "session_id": "seed-acme-6" },
+  { "site_id": "globex", "page_url": "/",              "lcp_ms": 2100, "session_id": "seed-globex-1" },
+  { "site_id": "globex", "page_url": "/products",      "lcp_ms": 2800, "session_id": "seed-globex-2" },
+  { "site_id": "globex", "page_url": "/products/widget","lcp_ms": 3600, "session_id": "seed-globex-3" },
+  { "site_id": "globex", "page_url": "/cart",          "lcp_ms": 3200, "session_id": "seed-globex-4" },
+  { "site_id": "globex", "page_url": "/checkout",      "lcp_ms": 4200, "session_id": "seed-globex-5" },
+  { "site_id": "globex", "page_url": "/account",       "lcp_ms": 2400, "session_id": "seed-globex-6" }
+]
