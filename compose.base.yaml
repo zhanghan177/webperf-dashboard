@@ -87,6 +87,8 @@ services:
   # ---------- Observability ----------
   prometheus:
     image: prom/prometheus:v2.54.1
+    # root so it can read the Docker socket for docker_sd service discovery
+    user: root
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.retention.time=2h

@@ -17,8 +17,10 @@ help: ## Show this help
 .env: ## Create local .env from the example if missing
 	cp .env.example .env
 
-up: .env ## Build + start the whole system, wait until healthy
-	$(COMPOSE) up -d --build --wait --wait-timeout 240
+up: .env ## Build + start the whole system, wait until ready
+	$(COMPOSE) up -d --build
+	@printf "waiting for API"
+	@for i in $$(seq 1 90); do curl -sf http://localhost:8000/healthz >/dev/null 2>&1 && break; printf "."; sleep 2; done; echo " ok"
 	@$(MAKE) --no-print-directory urls
 
 down: ## Stop and remove all containers (keeps volumes)
