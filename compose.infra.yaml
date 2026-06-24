@@ -91,20 +91,6 @@ services:
     restart: "no"
 
   # ---------- Exporters for off-the-shelf components ----------
-  # Per-container CPU/mem/network metrics.
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
-    privileged: true
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
-    labels:
-      prometheus.scrape: "true"
-      prometheus.port: "8080"
-    networks: [platform]
-
   # Postgres internals (connections, throughput, cache hit ratio, sizes).
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0

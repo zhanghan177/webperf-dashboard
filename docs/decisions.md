@@ -208,10 +208,16 @@ Makefile + resilient app startup. Acceptable and arguably more realistic.
   grafana-dashboard --dashboard legacy`.
 - **Postgres** — `postgres_exporter` sidecar; community dashboard (grafana.com
   ID 9628), datasource placeholder repinned to our `prometheus` uid.
-- **Containers** — `cadvisor`; community dashboard (ID 14282), same repin.
 All dropped into `observability/grafana/dashboards/` and auto-loaded by the
 existing provisioning provider. Our app dashboard ("Platform Overview") stays the
 purpose-built one.
+**Tried and removed — cAdvisor (container CPU/mem/net):** scraped fine, but on
+Docker Desktop for Mac the metrics arrive with **no container-identity labels**
+(cAdvisor can't read container metadata in the LinuxKit VM), so the dashboard
+filters to nothing. Rather than ship a dead panel, removed the exporter +
+dashboard. **Trigger to revisit:** running on Linux hosts (where cAdvisor reads
+cgroups properly), or swap to Docker-engine metrics / node-exporter. Listed under
+"what we didn't build."
 **Why:** broad, credible observability with little effort — reuse maintained
 dashboards for commodity components, hand-build only the app/business view.
 **Note:** community JSON carries a `DS_PROMETHEUS` input placeholder; provisioning
