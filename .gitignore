@@ -1,0 +1,15 @@
+# Local secrets (generated from .env.example by `make up`)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Go
+services/worker/worker
+*.test
+
+# OS / editor
+.DS_Store
+*.swp

@@ -11,7 +11,39 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kadm"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
+
+// kafkaHeaderCarrier adapts a Kafka record's headers to the OpenTelemetry
+// TextMapCarrier interface so the W3C TraceContext propagator can extract the
+// "traceparent" header the API injected as raw bytes. Only Get is exercised on
+// the consume side (extraction); Set/Keys round out the interface.
+type kafkaHeaderCarrier []kgo.RecordHeader
+
+func (c kafkaHeaderCarrier) Get(key string) string {
+	for _, h := range c {
+		if h.Key == key {
+			return string(h.Value)
+		}
+	}
+	return ""
+}
+
+func (c kafkaHeaderCarrier) Set(string, string) {}
+
+func (c kafkaHeaderCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for _, h := range c {
+		keys = append(keys, h.Key)
+	}
+	return keys
+}
+
+var _ propagation.TextMapCarrier = kafkaHeaderCarrier(nil)
 
 // Consumer reads from the events topic as part of the `aggregators` group,
 // writes each record to Postgres, and commits offsets only after a successful
@@ -112,16 +144,43 @@ func (c *Consumer) Run(ctx context.Context) {
 // Returns true if it should count toward the committable offset (i.e. either
 // written successfully or a permanent decode error we choose to skip).
 func (c *Consumer) processRecord(ctx context.Context, r *kgo.Record) bool {
+	// Continue the trace the API started: extract W3C trace context from the
+	// record's Kafka headers (API writes "traceparent" as bytes), then open a
+	// child span covering decode + DB write. This is additive — if no valid
+	// header is present, Extract returns a context with no remote span and the
+	// span below simply starts a new (root) trace.
+	msgCtx := otel.GetTextMapPropagator().Extract(ctx, kafkaHeaderCarrier(r.Headers))
+	msgCtx, span := tracer().Start(msgCtx, "events process",
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithAttributes(
+			attribute.String("messaging.system", "kafka"),
+			attribute.String("messaging.source", c.cfg.Topic),
+			attribute.String("messaging.operation", "process"),
+			attribute.Int("messaging.kafka.partition", int(r.Partition)),
+			attribute.Int64("messaging.kafka.offset", r.Offset),
+		),
+	)
+	defer span.End()
+
 	var ev Event
 	if err := json.Unmarshal(r.Value, &ev); err != nil {
 		// Poison message: log and skip so the group is not stuck forever.
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "decode failed")
 		c.log.Error("skipping undecodable record",
 			"error", err, "partition", r.Partition, "offset", r.Offset)
 		return true
 	}
 
+	span.SetAttributes(
+		attribute.String("event.site_id", ev.SiteID),
+		attribute.String("event.page_url", ev.PageURL),
+	)
+
 	start := time.Now()
-	if err := c.writeWithRetry(ctx, ev); err != nil {
+	if err := c.writeWithRetry(msgCtx, ev); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "db write failed")
 		c.metrics.DBWriteErrors.Inc()
 		c.log.Error("db write failed; will not commit offset",
 			"error", err, "site_id", ev.SiteID, "page_url", ev.PageURL,
@@ -180,13 +239,13 @@ func (c *Consumer) sampleLag(ctx context.Context) {
 		return
 	}
 	for _, gl := range lags {
-		if gl.Lag == nil {
-			continue
-		}
-		gl.Lag.Each(func(l kadm.GroupMemberLag) {
+		for _, l := range gl.Lag.Sorted() {
+			if l.Lag < 0 {
+				continue // commit/list error for this partition; skip
+			}
 			c.metrics.ConsumerGroupLag.WithLabelValues(
 				l.Topic, strconv.Itoa(int(l.Partition)),
 			).Set(float64(l.Lag))
-		})
+		}
 	}
 }

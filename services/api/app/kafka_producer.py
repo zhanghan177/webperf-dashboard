@@ -13,6 +13,7 @@ from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaError
 
 from .logging_config import get_logger
+from .tracing import inject_trace_context_headers
 
 log = get_logger("api.kafka")
 
@@ -39,14 +40,14 @@ class KafkaProducer:
         backoff = 1.0
         max_backoff = 30.0
         while not self._stopping and not self._ready:
+            producer = AIOKafkaProducer(
+                bootstrap_servers=self._brokers,
+                value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+                key_serializer=lambda k: k.encode("utf-8") if k is not None else None,
+                enable_idempotence=True,
+                acks="all",
+            )
             try:
-                producer = AIOKafkaProducer(
-                    bootstrap_servers=self._brokers,
-                    value_serializer=lambda v: json.dumps(v).encode("utf-8"),
-                    key_serializer=lambda k: k.encode("utf-8") if k is not None else None,
-                    enable_idempotence=True,
-                    acks="all",
-                )
                 await producer.start()
                 self._producer = producer
                 self._ready = True
@@ -56,6 +57,11 @@ class KafkaProducer:
                 )
                 return
             except (KafkaError, OSError, asyncio.TimeoutError) as exc:
+                # Clean up the partially-started producer to avoid leaking sockets.
+                try:
+                    await producer.stop()
+                except Exception:  # noqa: BLE001
+                    pass
                 log.warning(
                     "kafka producer connect failed, retrying",
                     extra={"extra": {"error": str(exc), "retry_in_s": backoff}},
@@ -64,11 +70,32 @@ class KafkaProducer:
                 backoff = min(backoff * 2, max_backoff)
 
     async def produce(self, key: str, value: dict) -> None:
-        """Produce an event. Raises if the producer is not ready."""
+        """Produce an event. Raises if the producer is not ready.
+
+        Wraps the send in a "events publish" span and injects the current trace
+        context into the Kafka record headers (W3C "traceparent") so a consumer
+        can continue the same trace.
+        """
         if not self._ready or self._producer is None:
             raise RuntimeError("kafka producer not ready")
-        # send_and_wait gives us per-message delivery confirmation.
-        await self._producer.send_and_wait(self._topic, key=key, value=value)
+
+        from opentelemetry import trace
+        from opentelemetry.trace import SpanKind
+
+        tracer = trace.get_tracer("api.kafka")
+        with tracer.start_as_current_span(
+            "events publish", kind=SpanKind.PRODUCER
+        ) as span:
+            span.set_attribute("messaging.system", "kafka")
+            span.set_attribute("messaging.destination", self._topic)
+            span.set_attribute("messaging.destination_kind", "topic")
+            # Inject the active trace context into Kafka headers (after the span
+            # is current, so the child consumer links to THIS span).
+            headers = inject_trace_context_headers()
+            # send_and_wait gives us per-message delivery confirmation.
+            await self._producer.send_and_wait(
+                self._topic, key=key, value=value, headers=headers
+            )
 
     async def stop(self) -> None:
         self._stopping = True

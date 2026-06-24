@@ -1,0 +1,100 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 0,
+  "time": { "from": "now-30m", "to": "now" },
+  "refresh": "10s",
+  "title": "Platform Overview",
+  "uid": "platform-overview",
+  "schemaVersion": 39,
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "custom",
+        "query": "acme,globex",
+        "current": { "text": "acme", "value": "acme" },
+        "options": [
+          { "text": "acme", "value": "acme", "selected": true },
+          { "text": "globex", "value": "globex", "selected": false }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Service health (up)",
+      "type": "stat",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 8, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "mappings": [
+        { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+      ] } },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "targets": [ { "refId": "A", "expr": "up{job=\"docker-services\"}", "legendFormat": "{{service}}" } ]
+    },
+    {
+      "id": 2,
+      "title": "Consumer group lag (worker) — watch this during the worker-kill demo",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 5, "w": 16, "x": 8, "y": 0 },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 20 } } },
+      "targets": [ { "refId": "A", "expr": "sum(consumer_group_lag)", "legendFormat": "total lag" } ]
+    },
+    {
+      "id": 3,
+      "title": "Ingest rate (events produced/sec, API)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 5 },
+      "targets": [ { "refId": "A", "expr": "sum(rate(events_produced_total[1m]))", "legendFormat": "produced/s" } ]
+    },
+    {
+      "id": 4,
+      "title": "Process rate (events consumed/sec, worker)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 5 },
+      "targets": [ { "refId": "A", "expr": "sum(rate(events_consumed_total[1m]))", "legendFormat": "consumed/s" } ]
+    },
+    {
+      "id": 5,
+      "title": "Event processing latency p95 (worker)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 5 },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum(rate(event_processing_latency_seconds_bucket[5m])) by (le))", "legendFormat": "p95" } ]
+    },
+    {
+      "id": 6,
+      "title": "p75 LCP trend — $site (business metric, from Postgres)",
+      "type": "timeseries",
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 11 },
+      "fieldConfig": { "defaults": { "unit": "ms" } },
+      "targets": [ {
+        "refId": "A",
+        "format": "time_series",
+        "rawQuery": true,
+        "rawSql": "SELECT bucket_ts AS \"time\", page_url AS metric, p75_lcp_ms AS value FROM lcp_trend WHERE site_id = '$site' AND $__timeFilter(bucket_ts) ORDER BY bucket_ts"
+      } ]
+    },
+    {
+      "id": 7,
+      "title": "Top pages by volume — $site (from Postgres)",
+      "type": "table",
+      "datasource": { "type": "postgres", "uid": "postgres" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 11 },
+      "targets": [ {
+        "refId": "A",
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT page_url, event_count, round(p75_lcp_ms) AS p75_lcp_ms, last_seen FROM page_aggregates WHERE site_id = '$site' ORDER BY event_count DESC LIMIT 10"
+      } ]
+    }
+  ]
+}

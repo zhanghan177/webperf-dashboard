@@ -1,0 +1,18 @@
+# Frontend (static dashboard) service definition. Merged in by the Makefile glob.
+# The browser (on the host) calls the API at http://localhost:8000 — that is the
+# default baked into config.js, so no override is needed for local.
+services:
+  frontend:
+    build: ./services/frontend
+    image: webperf/frontend:current
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:80/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks: [platform]

@@ -1,0 +1,24 @@
+# Worker service definition. Merged into the project by the Makefile glob.
+# Note: distroless image (no shell) -> no container healthcheck; liveness is covered
+# by Prometheus `up{service="worker"}` + the consumer-lag panel + restart policy.
+services:
+  worker:
+    build: ./services/worker
+    image: webperf/worker:current
+    environment:
+      KAFKA_BROKERS: ${KAFKA_BROKERS}
+      DATABASE_URL: ${DATABASE_URL}
+      LOG_LEVEL: ${LOG_LEVEL}
+      PORT: "9100"
+      OTEL_EXPORTER_OTLP_ENDPOINT: otel-collector:4317
+      OTEL_SERVICE_NAME: worker
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "9100"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks: [platform]

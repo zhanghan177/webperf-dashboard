@@ -1,0 +1,16 @@
+# Traffic generator. Only runs under the `demo` profile (make traffic), so it is
+# NOT part of the core `make up`. Streams synthetic events to the API over HTTP.
+services:
+  traffic-generator:
+    build: ./services/traffic-generator
+    image: webperf/traffic-generator:current
+    profiles: ["demo"]
+    environment:
+      API_URL: http://api:8000
+      RATE_PER_SEC: "10"
+      DURATION_SEC: "0"
+      LOG_LEVEL: ${LOG_LEVEL}
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks: [platform]

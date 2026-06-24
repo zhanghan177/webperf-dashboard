@@ -1,0 +1,26 @@
+# Apps push OTLP here (OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317).
+# The collector decouples apps from the trace backend — to switch to SigNoz/Jaeger
+# later, change only the exporter below; no app changes.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]

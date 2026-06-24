@@ -15,12 +15,21 @@ type Config struct {
 	LogLevel     slog.Level
 	Topic        string
 	Group        string
+
+	// Tracing (OpenTelemetry) — additive observability only. Disabling it via
+	// OTEL_TRACES_ENABLED=false (or an unreachable collector) never affects
+	// consume / DB-write / offset-commit behavior.
+	TracesEnabled   bool
+	OTLPEndpoint    string
+	OTELServiceName string
 }
 
 const (
-	defaultPort  = "9100"
-	defaultTopic = "events"
-	defaultGroup = "aggregators"
+	defaultPort         = "9100"
+	defaultTopic        = "events"
+	defaultGroup        = "aggregators"
+	defaultOTLPEndpoint = "otel-collector:4317"
+	defaultServiceName  = "worker"
 )
 
 // loadConfig reads configuration from the environment, applying sane defaults.
@@ -32,8 +41,21 @@ func loadConfig() Config {
 		LogLevel:     parseLevel(getenv("LOG_LEVEL", "info")),
 		Topic:        defaultTopic,
 		Group:        defaultGroup,
+
+		TracesEnabled:   parseBool(getenv("OTEL_TRACES_ENABLED", "true")),
+		OTLPEndpoint:    getenv("OTEL_EXPORTER_OTLP_ENDPOINT", defaultOTLPEndpoint),
+		OTELServiceName: getenv("OTEL_SERVICE_NAME", defaultServiceName),
 	}
 	return cfg
+}
+
+func parseBool(s string) bool {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
 }
 
 func getenv(key, fallback string) string {

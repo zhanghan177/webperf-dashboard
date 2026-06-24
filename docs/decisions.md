@@ -30,16 +30,50 @@ than k8s but niche; more setup than Compose for marginal gain here.
 choice. k8s is the alternative we explicitly reject in the design doc.
 **Confidence:** 4
 
-## D3 — Observability: Prometheus + Loki + Grafana
-**Decision:** Metrics (Prometheus), logs (Loki + promtail/Docker driver),
-single-pane dashboards (Grafana). The demo shows one Grafana tab with service
-health + the p75 LCP business metric + logs.
-**Rejected:** Prometheus + Grafana only — weaker logs story, but the failure/
-recovery demo leans on seeing logs. Grafana Alloy / OTel-only — more current
-(traces too) but more config surface; over-engineered for 3 tiny services.
-**Why:** Canonical, instantly recognizable platform stack; laptop-friendly;
-strongest demo. Signals real ops fluency.
-**Confidence:** 4
+## D3 — Observability: Grafana stack, split by pillar (scrape + agent + OTel traces)
+**Decision:** One Grafana viewing layer over three pillars, each collected the way
+that fits it best:
+- **Metrics → Prometheus (pull/scrape).** Apps expose `/metrics`; Prometheus
+  `docker_sd_configs` keeps containers labeled `prometheus.scrape=true` and scrapes
+  `container_ip:<prometheus.port>/metrics` into its TSDB. No app-side endpoint
+  wiring — new services are auto-discovered by label.
+- **Logs → promtail → Loki (agent push).** Loki does NOT scrape. Apps print JSON
+  to stdout → Docker json-file driver → promtail (docker_sd) tails + relabels
+  (`service`, `container`) → pushes to Loki. Apps stay dumb.
+- **Traces → OTel SDK → OTel Collector → Tempo (push).** Apps instrument with the
+  OpenTelemetry SDK and export OTLP to a collector, which forwards to Tempo. This
+  is the one pillar pull/scrape can't do; a trace across `POST /events → Kafka →
+  worker` is a demo highlight and validates the async pipeline.
+
+**Why split push vs pull:** scrape keeps metrics/logs zero-config and preserves the
+"<15min 4th service, no platform changes" story (label-based auto-discovery, no env
+wiring, app unaffected if Prometheus/promtail are down). OTel is adopted *only*
+where it's uniquely needed — distributed tracing — rather than forcing all three
+pillars through one push path and re-instrumenting metrics/logs.
+
+**Push/pull note:** Prometheus also supports a **Pushgateway** for push-style
+metrics (short-lived/batch jobs that die before a scrape). We don't use it — our
+services are long-lived and scrapeable — but it's the escape hatch if a future
+component can't be scraped. Conversely, OTel could carry metrics+logs too (push);
+we deliberately keep those on scrape/agent for the discovery + isolation wins.
+
+**Rejected:**
+- *Prometheus + Grafana only* — weaker logs story; the failure/recovery demo leans
+  on seeing logs.
+- *Full OTel push for all three pillars* — would re-instrument the already-built
+  prometheus-client (API) + client_golang (worker), add an app-side OTLP endpoint
+  to every service (hurts auto-discovery), and put the collector in the hot path.
+- *SigNoz (full OTel + ClickHouse)* — unified traces+logs+metrics in one product,
+  but heaviest on a laptop (ClickHouse + ~5 containers) and requires full OTel
+  re-instrumentation. Right tool at larger scale; over-built for a 5-person laptop.
+  **Trigger to adopt:** when 3-pillar correlation in one UI + many-service tracing
+  justifies the ClickHouse footprint. SigNoz becomes a near-drop-in by repointing
+  the OTel Collector's exporter — a payoff of instrumenting traces via OTel now.
+
+**Cost accepted:** adds OTel Collector + Tempo containers and ~1–2h instrumenting
+API + worker with the OTel tracing SDK.
+**Confidence:** 3  *(the metrics/logs choice is solid; the trace add is the part
+most likely to be cut if time runs short.)*
 
 ## D4 — Messaging: Kafka API, Redpanda as local broker
 **Decision:** Kafka as the messaging layer. Local broker = Redpanda (Kafka

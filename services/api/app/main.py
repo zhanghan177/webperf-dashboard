@@ -20,6 +20,7 @@ from .metrics import (
     http_requests_total,
 )
 from .schemas import ConfigResponse, Event, PageRow, TrendPoint
+from .tracing import init_tracing, instrument_fastapi
 
 configure_logging(settings.log_level)
 log = get_logger("api")
@@ -27,6 +28,9 @@ log = get_logger("api")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Tracing first so spans cover startup-time produces. Resilient: never blocks.
+    init_tracing()
+    instrument_fastapi(app)
     # Lazy/retrying connections: app must not crash-loop if deps are down.
     app.state.producer = KafkaProducer(settings.kafka_brokers, settings.kafka_topic)
     app.state.producer.start_background_connect()

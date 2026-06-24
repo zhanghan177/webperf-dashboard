@@ -90,6 +90,25 @@ window left as a knob).
 
 `page_url` passed as a **query param** (avoids slash-encoding in paths).
 
+### Exact response JSON (frontend depends on these)
+
+Fields are snake_case, matching the SQL columns. List endpoints return **bare
+arrays** (not wrapped). Timestamps are ISO-8601 strings.
+
+```jsonc
+// GET /config/{site_id}
+{ "sampling_rate": 1.0,
+  "experiments": [ { "id": "exp1", "name": "hero-cta", "variant": "B" } ] }
+
+// GET /sites/{site_id}/pages?limit=10  -> bare array, event_count desc
+[ { "page_url": "/", "event_count": 1234, "p75_lcp_ms": 2400.0,
+    "last_seen": "2026-06-24T12:00:00Z" } ]
+
+// GET /sites/{site_id}/trend?page_url=/home  -> bare array, bucket_ts asc
+[ { "bucket_ts": "2026-06-24T12:00:00Z", "p75_lcp_ms": 2400.0,
+    "event_count": 42 } ]
+```
+
 ## Platform service contract (every service satisfies)
 
 - Lives in `services/<name>/`, self-contained, with its own `Dockerfile`.

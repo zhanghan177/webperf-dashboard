@@ -31,6 +31,14 @@ func main() {
 
 	metrics := newMetrics()
 
+	// Tracing is additive: a failure here must not prevent the worker from
+	// consuming. Set up the TracerProvider best-effort and log on error.
+	tracingShutdown, err := initTracing(ctx, cfg, logger)
+	if err != nil {
+		logger.Warn("tracing init failed; continuing without tracing", "error", err)
+		tracingShutdown = func(context.Context) error { return nil }
+	}
+
 	// Connect to Postgres, retrying until the platform has applied migrations.
 	store, err := connectStore(ctx, cfg.DatabaseURL, logger)
 	if err != nil {
@@ -78,5 +86,11 @@ func main() {
 	}
 
 	wg.Wait()
+
+	// Flush any buffered spans on the way out (bounded inside initTracing).
+	if err := tracingShutdown(context.Background()); err != nil {
+		logger.Warn("tracing shutdown error", "error", err)
+	}
+
 	logger.Info("worker stopped cleanly")
 }
