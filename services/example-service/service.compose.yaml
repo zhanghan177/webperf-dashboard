@@ -1,0 +1,23 @@
+# Example 4th service — demonstrates the add-a-service convention.
+# Created with ZERO edits to compose.infra.yaml, the Makefile, or any observability
+# config. The Makefile glob includes this fragment; the labels below make
+# Prometheus scrape it; stdout logs flow to Loki automatically.
+services:
+  example-service:
+    build: ./services/example-service
+    image: webperf/example-service:current
+    ports:
+      - "8090:9300"
+    environment:
+      PORT: "9300"
+      LOG_LEVEL: ${LOG_LEVEL}
+    labels:
+      prometheus.scrape: "true"
+      prometheus.port: "9300"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:9300/healthz').status==200 else 1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks: [platform]
