@@ -5,7 +5,7 @@ product — so the team can deploy, observe, and recover **without SSHing into p
 It runs the three product services plus the observability + deploy tooling around
 them, entirely on a laptop, brought up with one command.
 
-> 🎥 **Demo (5 min):** _<add Loom link here>_
+> 🎥 **Demo (5 min):** https://www.loom.com/share/5ae76d3e1dcf402f92f46d53f83db1cc
 
 ## Quick start
 
